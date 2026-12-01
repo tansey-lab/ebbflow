@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Get started with EBB&amp;Flow</title>
+  <meta name="description" content="Install EBB&amp;Flow and run transcript-to-cell assignment on one imaging-based spatial transcriptomics sample.">
+
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Get started with EBB&amp;Flow">
+  <meta property="og:description" content="Install EBB&amp;Flow and run transcript-to-cell assignment on one sample.">
+  <!-- TODO: link previews need an absolute address, so make this
+       https://<site address>/media/social-card.png once the site is public -->
+  <meta property="og:image" content="media/social-card.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="EBB&amp;Flow wordmark beside transcripts, colored by cell type, flowing into their cells">
+  <meta name="twitter:card" content="summary_large_image">
+
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;800&family=JetBrains+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <a class="brand" href="index.html">EBB&amp;Flow</a>
+  <nav class="site-nav" aria-label="Pages">
+    <a href="index.html">Overview</a>
+    <a href="start.html" aria-current="page">Get started</a>
+    <a href="docs.html" aria-label="Documentation"><span class="nav-long">Documentation</span><span class="nav-short">Docs</span></a>
+    <a href="cite.html">Cite</a>
+  </nav>
+  <a class="header-github" href="https://github.com/tansey-lab/ebbf">GitHub</a>
+</header>
+
+<main id="main" class="page">
+
+  <div class="page-head">
+    <h1 class="page-title">Get started</h1>
+    <p class="page-lede">Install the package and run EBB&amp;Flow on one sample, from the platform’s output to a cell-by-gene matrix.</p>
+  </div>
+
+  <!-- ============ INSTALL ============ -->
+  <section class="section" id="install">
+    <div class="prose">
+      <h2>Install</h2>
+      <p>Install the package from GitHub. It needs Python 3.12 or later. Training and inference require a GPU.</p>
+    </div>
+    <div class="code-block">
+      <pre><code>pip install git+https://github.com/tansey-lab/ebbf.git</code></pre>
+    </div>
+  </section>
+
+  <!-- ============ RUN ============ -->
+  <section class="section" id="run">
+    <div class="prose">
+      <h2>Run on a sample</h2>
+      <p>EBB&amp;Flow reads a Xenium Ranger output directory or a SpatialData zarr, and needs the platform’s nuclear segmentation. Other platforms can be converted to SpatialData. See <a href="docs.html#input-data">Input data</a> for the columns it expects.</p>
+      <p>A model is trained on each sample, with the sample’s own nuclei as supervision, so no labels or reference are needed.</p>
+    </div>
+
+    <ol class="recipe">
+      <li>
+        <div>
+          <h3>Preprocess</h3>
+          <p>Fit an ellipse to each nucleus, count its genes and tile the tissue.</p>
+          <div class="code-block">
+            <pre><code>ebbf-preprocess --zarr_dir sample.zarr \
+    --output work/stdata.npz \
+    --transcripts_output work/transcripts.parquet</code></pre>
+          </div>
+        </div>
+      </li>
+      <li>
+        <div>
+          <h3>Train</h3>
+          <p>Every setting has a default except a name for the run.</p>
+          <div class="code-block">
+            <pre><code>printf 'experiment_name: my_sample\n' &gt; config.yaml
+ebbf-train --config config.yaml \
+    --dataset work/stdata.npz \
+    --output_dir work/model</code></pre>
+          </div>
+        </div>
+      </li>
+      <li>
+        <div>
+          <h3>Infer</h3>
+          <p>Carry every transcript along the learned flow. Split a large sample across GPUs by running one worker per <code>--worker_id</code>.</p>
+          <div class="code-block">
+            <pre><code>ebbf-infer --config work/model/config.yaml \
+    --weights work/model/chkpoint.pt \
+    --dataset work/stdata.npz \
+    --zarr_dir sample.zarr \
+    --n_workers 1 --worker_id 0 \
+    --output_dir work/infer</code></pre>
+          </div>
+        </div>
+      </li>
+      <li>
+        <div>
+          <h3>Post-process</h3>
+          <p>Drop noise, cluster where transcripts ended up and map the clusters onto nuclei.</p>
+          <div class="code-block">
+            <pre><code>ebbf-postprocess full work/infer/part-*.parquet \
+    --dataset work/stdata.npz \
+    --original_transcripts work/transcripts.parquet \
+    --output ef.parquet \
+    --anndata_output ef.h5ad</code></pre>
+          </div>
+        </div>
+      </li>
+    </ol>
+  </section>
+
+  <!-- ============ NEXTFLOW ============ -->
+  <section class="section" id="nextflow">
+    <div class="prose">
+      <h2>Or run the pipeline</h2>
+      <p>The Nextflow pipeline runs all four steps for every sample in a samplesheet, spreads inference over parallel GPU tasks and adds cell boundaries and comparison reports.</p>
+    </div>
+    <div class="code-block">
+      <pre><code>git clone https://github.com/tansey-lab/ebbf.git
+printf 'sample,zarr_dir\nmy_sample,/path/to/sample.zarr\n' &gt; samplesheet.csv
+nextflow run ebbf/nextflow/main.nf \
+    --input samplesheet.csv \
+    --outdir results \
+    -profile docker</code></pre>
+    </div>
+    <div class="prose">
+      <p><a href="docs.html#nextflow">Running the pipeline</a> covers profiles, reusing finished steps and where the results go.</p>
+    </div>
+  </section>
+
+  <!-- ============ OUTPUTS ============ -->
+  <section class="section" id="outputs">
+    <div class="prose">
+      <h2>Outputs</h2>
+      <p>EBB&amp;Flow writes two files:</p>
+      <dl class="outputs">
+        <dt><code>ef.parquet</code></dt>
+        <dd>Every transcript with its assigned cell in <code>ef_cell_id</code>. Noise transcripts are marked <code>UNASSIGNED</code>.</dd>
+        <dt><code>ef.h5ad</code></dt>
+        <dd>A cell-by-gene AnnData object. Each cell is labeled nucleus-anchored, de novo, or fragment in <code>obs["cell_category"]</code>.</dd>
+      </dl>
+      <p class="more-links">
+        <a href="docs.html">Read the documentation</a>
+        <a href="https://github.com/tansey-lab/ebbf_analysis">Reproduce the paper’s figures</a>
+      </p>
+    </div>
+  </section>
+
+</main>
+
+<footer class="site-footer">
+  <p><a href="https://www.mskcc.org/research-areas/labs/wesley-tansey">Tansey Lab</a>, Memorial Sloan Kettering Cancer Center</p>
+  <p><a href="https://github.com/tansey-lab/ebbf">github.com/tansey-lab/ebbf</a></p>
+</footer>
+
+<div class="sr-only" aria-live="polite" id="live-region"></div>
+
+<script src="assets/js/main.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,452 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Flow matching-based transcript assignment with EBB&amp;Flow</title>
+  <meta name="description" content="EBB&amp;Flow: transcript-to-cell assignment for imaging-based spatial transcriptomics through empirical Bayes bootstrapping and flow matching.">
+
+  <!-- Link previews (Slack, X, Bluesky). Add media/social-card.png at 1200×630. -->
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Flow matching-based transcript assignment with EBB&amp;Flow">
+  <meta property="og:description" content="Transcript-to-cell assignment for imaging-based spatial transcriptomics through empirical Bayes bootstrapping and flow matching.">
+  <!-- TODO: link previews need an absolute address, so make this
+       https://<site address>/media/social-card.png once the site is public -->
+  <meta property="og:image" content="media/social-card.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="EBB&amp;Flow wordmark beside transcripts, colored by cell type, flowing into their cells">
+  <meta name="twitter:card" content="summary_large_image">
+
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;800&family=JetBrains+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <a class="brand" href="index.html">EBB&amp;Flow</a>
+  <nav class="site-nav" aria-label="Pages">
+    <a href="index.html" aria-current="page">Overview</a>
+    <a href="start.html">Get started</a>
+    <a href="docs.html" aria-label="Documentation"><span class="nav-long">Documentation</span><span class="nav-short">Docs</span></a>
+    <a href="cite.html">Cite</a>
+  </nav>
+  <a class="header-github" href="https://github.com/tansey-lab/ebbf">GitHub</a>
+</header>
+
+<main id="main">
+
+  <!-- ============ HERO ============ -->
+  <section class="hero" id="top">
+    <div class="hero-text">
+      <p class="hero-wordmark" aria-hidden="true">EBB&amp;Flow</p>
+      <h1 class="hero-title">Flow matching-based transcript assignment with EBB&amp;Flow</h1>
+      <p class="hero-lede">Transcript-to-cell assignment for imaging-based spatial transcriptomics through empirical Bayes bootstrapping and flow matching.</p>
+
+      <p class="hero-authors">Christopher Tosh<sup>1</sup>, Jeffrey F. Quinn<sup>1</sup>, Data Science TeamLab<sup>2</sup>, and Wesley Tansey<sup>1</sup></p>
+      <p class="hero-affil">
+        <span><sup>1</sup>Memorial Sloan Kettering Cancer Center</span>
+        <span><sup>2</sup>Break Through Cancer</span>
+      </p>
+
+      <div class="hero-links">
+        <!-- TODO: bioRxiv URL once posted -->
+        <a class="btn btn-primary" href="#">Read the preprint</a>
+        <a class="btn" href="https://github.com/tansey-lab/ebbf">View code</a>
+        <a class="btn" href="docs.html">Read the docs</a>
+        <a class="btn" href="cite.html">Cite</a>
+      </div>
+    </div>
+
+    <figure class="hero-figure">
+      <div class="hero-canvas-wrap">
+        <canvas id="flow-canvas" role="img"
+          aria-label="Illustration: scattered transcripts, colored by cell type, flow into tight clusters at their cells; grey noise transcripts fade out."></canvas>
+      </div>
+      <figcaption class="hero-caption">
+         
+      </figcaption>
+    </figure>
+  </section>
+
+  <!-- ============ SUMMARY ============ -->
+  <section class="section">
+    <div class="prose">
+      <p>Imaging-based spatial transcriptomics records where every transcript sits in a tissue section, but deciding which cell each transcript belongs to is error-prone. Segmentations merge neighboring cells, miss cells without a detectable nucleus, and let transcripts bleed from one cell into the next.</p>
+      <p>EBB&amp;Flow uses the transcripts inside detected nuclei as supervision, with no manual labels, and learns a flow over whole patches of transcripts and their genes. Following that field moves each transcript toward the cell it came from. Transcripts that converge on a nucleus join that cell, transcripts that converge elsewhere form de novo cells, and transcripts the model marks as noise stay unassigned.</p>
+    </div>
+  </section>
+
+  <!-- ============ HOW IT WORKS ============ -->
+  <section class="section" id="how">
+    <div class="prose">
+      <h2>How it works</h2>
+    </div>
+
+    <figure class="media-figure wide">
+      <div class="media-frame on-white" data-spec="SVG, or PNG/WebP 2400 px wide">
+        <img class="zoomable" src="media/overview.svg" alt="The four steps of EBB&amp;Flow: inputs, empirical Bayes bootstrapping, solving the flow matching ODE, and filtering, clustering and mapping onto known nuclei" loading="lazy">
+      </div>
+      <figcaption>Overview of the EBB&amp;Flow pipeline. Numbers match the steps below.</figcaption>
+    </figure>
+
+    <ol class="steps">
+      <li>
+        <h3>Inputs</h3>
+        <p>Transcript positions and gene identities, plus the platform’s nuclear and cell segmentations.</p>
+      </li>
+      <li>
+        <h3>Empirical Bayes bootstrapping</h3>
+        <p>Each nucleus’s gene counts are resampled into synthetic transcripts scattered through its cell. Some nuclei are hidden, some transcripts are pushed into neighbors and noise is added, so the model learns to send each transcript back to its cell.</p>
+      </li>
+      <li>
+        <h3>Solve the flow matching ODE</h3>
+        <p>A learned vector field carries each transcript along a path toward the cell it came from.</p>
+      </li>
+      <li>
+        <h3>Filter, cluster and map</h3>
+        <p>Noisy transcripts are dropped, final positions are clustered, and clusters are mapped onto known nuclei. Clusters away from any nucleus become de novo cells.</p>
+      </li>
+    </ol>
+
+    <div class="features">
+      <article class="feature">
+        <figure class="media-figure">
+          <div class="media-frame square" data-spec="Clip exported by web_clips.ipynb">
+            <!-- A one-minute walkthrough: starts on click, with a scrubber -->
+            <canvas class="clip" data-clip="media/method-training.clip" data-play="click" width="540" height="540" role="img" aria-label="Animation: a real patch's nuclear transcripts are resampled into a synthetic training patch, and an untrained and a trained model predict each transcript's velocity back to its nucleus"></canvas>
+          </div>
+        </figure>
+        <div class="feature-text">
+          <h3>Building the training data</h3>
+          <p>This one-minute walkthrough shows step 2 on a real patch. Only the nuclear transcripts are kept, and each nucleus’s transcripts give a distribution over genes. For each cell, about as many transcripts as it had are drawn from that distribution and scattered through a perturbed copy of its shape. Some nuclei are hidden, but their transcripts must still be sent back to them. The model then learns by flow matching: at time t each transcript sits partway along the line from its scattered position to its nucleus, and the model is trained to predict the velocity that carries it there. A fresh synthetic patch is generated at every training step.</p>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <!-- ============ LEARNED FLOW ============ -->
+  <section class="section" id="fields">
+    <div class="prose">
+      <h2>The flow depends on the gene</h2>
+      <p>Each transcript’s velocity depends on its gene as well as its position, so two transcripts starting at the same spot can be sent to different cells. These clips probe a trained model on patches from a Xenium 5K lung adenocarcinoma sample by switching transcripts between the marker programs of two cell types.</p>
+    </div>
+
+    <div class="tabbed">
+      <div class="tabs" role="tablist" aria-label="Cell-type pair">
+        <button role="tab" id="tab-fields-1" aria-controls="panel-fields-1" aria-selected="true">Smooth muscle and B cell</button>
+        <button role="tab" id="tab-fields-2" aria-controls="panel-fields-2" aria-selected="false" tabindex="-1">Tumor and CD4 T cell</button>
+        <button role="tab" id="tab-fields-3" aria-controls="panel-fields-3" aria-selected="false" tabindex="-1">Macrophage and tumor</button>
+      </div>
+
+      <div role="tabpanel" id="panel-fields-1" aria-labelledby="tab-fields-1">
+        <p class="pair-programs">Smooth muscle program (MYH11, ACTA2, TAGLN) and B cell program (MS4A1, CD79A, CD19, CD22).</p>
+        <div class="video-pair">
+          <figure class="media-figure">
+            <div class="media-frame square" data-spec="Clip exported by web_clips.ipynb">
+              <canvas class="clip" data-clip="media/fields-smc-b-territories.clip" width="540" height="540" role="img" aria-label="Animation: each region colored by the cell type a transcript starting there flows to, as its label slides between the smooth muscle and B cell programs"></canvas>
+            </div>
+          </figure>
+          <figure class="media-figure">
+            <div class="media-frame square" data-spec="Clip exported by web_clips.ipynb">
+              <canvas class="clip" data-clip="media/fields-smc-b-relabel.clip" width="540" height="540" role="img" aria-label="Animation: smooth muscle and B cell program transcripts flowing along their real paths and, relabeled with the other program, along dashed paths"></canvas>
+            </div>
+          </figure>
+        </div>
+      </div>
+
+      <div role="tabpanel" id="panel-fields-2" aria-labelledby="tab-fields-2" hidden>
+        <p class="pair-programs">Tumor/epithelial program (MUC1, NKX2-1, EPCAM, CDH1) and CD4 T cell program (CD2).</p>
+        <div class="video-pair">
+          <figure class="media-figure">
+            <div class="media-frame square" data-spec="Clip exported by web_clips.ipynb">
+              <canvas class="clip" data-clip="media/fields-tumor-cd4t-territories.clip" width="540" height="540" role="img" aria-label="Animation: each region colored by the cell type a transcript starting there flows to, as its label slides between the tumor/epithelial and CD4 T cell programs"></canvas>
+            </div>
+          </figure>
+          <figure class="media-figure">
+            <div class="media-frame square" data-spec="Clip exported by web_clips.ipynb">
+              <canvas class="clip" data-clip="media/fields-tumor-cd4t-relabel.clip" width="540" height="540" role="img" aria-label="Animation: tumor/epithelial and CD4 T cell program transcripts flowing along their real paths and, relabeled with the other program, along dashed paths"></canvas>
+            </div>
+          </figure>
+        </div>
+      </div>
+
+      <div role="tabpanel" id="panel-fields-3" aria-labelledby="tab-fields-3" hidden>
+        <p class="pair-programs">Macrophage program (CD68, MRC1, MARCO, CD163) and tumor/epithelial program (CDH1, EPCAM).</p>
+        <div class="video-pair">
+          <figure class="media-figure">
+            <div class="media-frame square" data-spec="Clip exported by web_clips.ipynb">
+              <canvas class="clip" data-clip="media/fields-macrophage-tumor-territories.clip" width="540" height="540" role="img" aria-label="Animation: each region colored by the cell type a transcript starting there flows to, as its label slides between the macrophage and tumor/epithelial programs"></canvas>
+            </div>
+          </figure>
+          <figure class="media-figure">
+            <div class="media-frame square" data-spec="Clip exported by web_clips.ipynb">
+              <canvas class="clip" data-clip="media/fields-macrophage-tumor-relabel.clip" width="540" height="540" role="img" aria-label="Animation: macrophage and tumor/epithelial program transcripts flowing along their real paths and, relabeled with the other program, along dashed paths"></canvas>
+            </div>
+          </figure>
+        </div>
+      </div>
+
+      <div class="video-pair video-pair-notes">
+        <p><strong>Where a transcript would end up.</strong> Each region is colored by the type of cell that a transcript starting there flows to. The transcript’s label slides from one program to the other and back, and the territories shift with it.</p>
+        <p><strong>Same transcript, other label.</strong> Solid paths show where transcripts actually go. Dashed rings show where each would go if it carried the other program’s label. Transcripts whose destination changes are drawn large.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ CORRECTING BLEED ============ -->
+  <section class="section" id="bleed">
+    <div class="prose">
+      <h2>Returning bleed to the right cell</h2>
+      <p>Transcripts drift out of the cell that made them, and the platform segmentation counts them toward whichever cell they land in. This bleed gives cells a false signature of their neighbors. In these clips from a lung adenocarcinoma sample, every transcript follows the learned flow, and the misplaced markers end up in the neighboring cell of the matching type. Across the benchmark, EBB&amp;Flow left the least bleed of any method for every cell type.</p>
+    </div>
+
+    <div class="tabbed">
+      <div class="tabs" role="tablist" aria-label="Bleed example">
+        <button role="tab" id="tab-bleed-1" aria-controls="panel-bleed-1" aria-selected="true">Fibroblast markers in a tumor cell</button>
+        <button role="tab" id="tab-bleed-2" aria-controls="panel-bleed-2" aria-selected="false" tabindex="-1">Tumor markers in a CD4 T cell</button>
+        <button role="tab" id="tab-bleed-3" aria-controls="panel-bleed-3" aria-selected="false" tabindex="-1">Macrophage markers in a tumor cell</button>
+      </div>
+
+      <div role="tabpanel" id="panel-bleed-1" aria-labelledby="tab-bleed-1">
+        <div class="feature">
+          <figure class="media-figure">
+            <div class="media-frame square" data-spec="Clip exported by web_clips.ipynb">
+              <canvas class="clip" data-clip="media/bleed-tumor-fibroblast.clip" width="540" height="540" role="img" aria-label="Animation: fibroblast marker transcripts in a tumor/epithelial cell flow to the fibroblast below it"></canvas>
+            </div>
+          </figure>
+          <div class="feature-text">
+            <p>The platform segmentation places 32 fibroblast marker transcripts inside a tumor/epithelial cell. Following the flow, they move to the elongated fibroblast just below it.</p>
+          </div>
+        </div>
+      </div>
+
+      <div role="tabpanel" id="panel-bleed-2" aria-labelledby="tab-bleed-2" hidden>
+        <div class="feature">
+          <figure class="media-figure">
+            <div class="media-frame square" data-spec="Clip exported by web_clips.ipynb">
+              <canvas class="clip" data-clip="media/bleed-cd4t-tumor.clip" width="540" height="540" role="img" aria-label="Animation: tumor/epithelial marker transcripts in a CD4 T cell flow to the neighboring tumor/epithelial cell"></canvas>
+            </div>
+          </figure>
+          <div class="feature-text">
+            <p>A CD4 T cell in the platform segmentation holds 37 tumor/epithelial marker transcripts. Following the flow, they move to the neighboring tumor/epithelial cell.</p>
+          </div>
+        </div>
+      </div>
+
+      <div role="tabpanel" id="panel-bleed-3" aria-labelledby="tab-bleed-3" hidden>
+        <div class="feature">
+          <figure class="media-figure">
+            <div class="media-frame square" data-spec="Clip exported by web_clips.ipynb">
+              <canvas class="clip" data-clip="media/bleed-tumor-macrophage.clip" width="540" height="540" role="img" aria-label="Animation: macrophage marker transcripts in a tumor/epithelial cell flow to the neighboring macrophage"></canvas>
+            </div>
+          </figure>
+          <div class="feature-text">
+            <p>The platform segmentation places 23 macrophage marker transcripts inside a tumor/epithelial cell. Following the flow, they move to the neighboring macrophage.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ BENCHMARKS ============ -->
+  <section class="section" id="benchmarks">
+    <div class="prose">
+      <h2>Benchmarks across five platforms</h2>
+      <p>We compared EBB&amp;Flow with Proseg, Segger and each platform’s own segmentation on 13 datasets from Xenium 5K, CosMx 6K, CosMx WTx, MERFISH 2.0 and Atera, covering seven tissue types. Each method was scored against single-cell RNA-seq from the same tissue or a matched atlas.</p>
+    </div>
+
+    <div class="tabbed">
+      <div class="tabs" role="tablist" aria-label="Benchmark metric">
+        <button role="tab" id="tab-cm" aria-controls="panel-cm" aria-selected="true">Contamination</button>
+        <button role="tab" id="tab-de" aria-controls="panel-de" aria-selected="false" tabindex="-1">DE concordance</button>
+        <button role="tab" id="tab-spec" aria-controls="panel-spec" aria-selected="false" tabindex="-1">Marker specificity</button>
+      </div>
+
+      <div role="tabpanel" id="panel-cm" aria-labelledby="tab-cm">
+        <figure class="media-figure wide">
+          <div class="media-frame on-white scroll-x">
+            <img class="zoomable" src="media/bench-cm-ratio.svg" width="2000" height="769" alt="Bar chart of contamination-to-marker ratio for each method on 13 datasets, normalized to the platform segmentation" loading="lazy">
+          </div>
+          <figcaption>EBB&amp;Flow was the only method to lower the contamination-to-marker ratio below the platform segmentation on every dataset. The ratio counts transcripts that belong to other cell types per marker transcript of the cell’s own type, normalized to the platform segmentation (1.0). Lower is better.</figcaption>
+        </figure>
+      </div>
+
+      <div role="tabpanel" id="panel-de" aria-labelledby="tab-de" hidden>
+        <figure class="media-figure wide">
+          <div class="media-frame on-white scroll-x">
+            <img class="zoomable" src="media/bench-de-concordance.svg" width="2000" height="915" alt="Bar chart of ranked differential expression concordance with scRNA-seq for each method on 13 datasets" loading="lazy">
+          </div>
+          <figcaption>Differential expression between cell types agreed best with the matched scRNA-seq for EBB&amp;Flow, significantly so on 11 of 13 datasets. No method beat EBB&amp;Flow on any dataset. Methods are ranked for each cell-type pair, from 1 (best) to 0 (worst).</figcaption>
+        </figure>
+      </div>
+
+      <div role="tabpanel" id="panel-spec" aria-labelledby="tab-spec" hidden>
+        <figure class="media-figure wide">
+          <div class="media-frame on-white scroll-x">
+            <img class="zoomable" src="media/bench-marker-specificity.svg" width="2000" height="915" alt="Bar chart of ranked marker specificity for each method on 13 datasets" loading="lazy">
+          </div>
+          <figcaption>More of each marker gene’s transcripts landed in cells of the type that expresses it, with EBB&amp;Flow significantly ahead of every other method on all 13 datasets. Methods are ranked for each marker, from 1 (best) to 0 (worst).</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ SPLITTING MERGED CELLS ============ -->
+  <section class="section" id="splits">
+    <div class="prose">
+      <h2>Splitting merged cells</h2>
+      <p>When segmentation merges two neighboring cells, EBB&amp;Flow can pull them apart. In each example below, a single platform cell holds transcripts from two cell types, which EBB&amp;Flow separates into two cells. Across all splits, the merged cell’s expression fell between its two pieces 91% of the time, compared with 25% for a random split of the same size.</p>
+    </div>
+
+    <div class="tabbed">
+      <div class="tabs" role="tablist" aria-label="Split example">
+        <button role="tab" id="tab-split-1" aria-controls="panel-split-1" aria-selected="true">One endothelial cell</button>
+        <button role="tab" id="tab-split-2" aria-controls="panel-split-2" aria-selected="false" tabindex="-1">One macrophage</button>
+        <button role="tab" id="tab-split-3" aria-controls="panel-split-3" aria-selected="false" tabindex="-1">One fibroblast</button>
+      </div>
+
+      <div role="tabpanel" id="panel-split-1" aria-labelledby="tab-split-1">
+        <div class="feature">
+          <figure class="media-figure">
+            <div class="media-frame square" data-spec="Clip exported by web_clips.ipynb">
+              <canvas class="clip" data-clip="media/split-endothelial.clip" width="540" height="540" role="img" aria-label="Animation: one platform endothelial cell's transcripts separate into a plasma cell and a de novo endothelial cell"></canvas>
+            </div>
+          </figure>
+          <div class="feature-text">
+            <p>The platform segmentation draws one endothelial cell that holds 152 plasma and 27 endothelial marker transcripts. Under the flow, they separate into a plasma cell on the platform nucleus and a de novo endothelial cell beside it.</p>
+          </div>
+        </div>
+        <figure class="media-figure wide">
+          <div class="media-frame on-white scroll-x">
+            <img class="zoomable" src="media/split-endothelial-plasma.webp" width="2001" height="627" alt="A platform cell split by EBB&amp;Flow into an endothelial cell and a plasma cell" loading="lazy">
+          </div>
+        </figure>
+      </div>
+      <div role="tabpanel" id="panel-split-2" aria-labelledby="tab-split-2" hidden>
+        <div class="feature">
+          <figure class="media-figure">
+            <div class="media-frame square" data-spec="Clip exported by web_clips.ipynb">
+              <canvas class="clip" data-clip="media/split-macrophage.clip" width="540" height="540" role="img" aria-label="Animation: one platform macrophage's transcripts separate into a macrophage and a de novo plasma cell"></canvas>
+            </div>
+          </figure>
+          <div class="feature-text">
+            <p>The platform segmentation draws one macrophage that holds 34 macrophage and 79 plasma marker transcripts. Under the flow, they separate into a macrophage on the platform nucleus and a de novo plasma cell beside it.</p>
+          </div>
+        </div>
+        <figure class="media-figure wide">
+          <div class="media-frame on-white scroll-x">
+            <img class="zoomable" src="media/split-plasma-macrophage.webp" width="2001" height="627" alt="A platform cell split by EBB&amp;Flow into a plasma cell and a macrophage" loading="lazy">
+          </div>
+        </figure>
+      </div>
+      <div role="tabpanel" id="panel-split-3" aria-labelledby="tab-split-3" hidden>
+        <div class="feature">
+          <figure class="media-figure">
+            <div class="media-frame square" data-spec="Clip exported by web_clips.ipynb">
+              <canvas class="clip" data-clip="media/split-fibroblast.clip" width="540" height="540" role="img" aria-label="Animation: one platform fibroblast's transcripts separate into a fibroblast and a de novo endothelial cell"></canvas>
+            </div>
+          </figure>
+          <div class="feature-text">
+            <p>The platform segmentation draws one fibroblast that holds 12 fibroblast and 12 endothelial marker transcripts. Under the flow, they separate into a fibroblast on the platform nucleus and a de novo endothelial cell beside it.</p>
+          </div>
+        </div>
+        <figure class="media-figure wide">
+          <div class="media-frame on-white scroll-x">
+            <img class="zoomable" src="media/split-endothelial-fibroblast.webp" width="2001" height="627" alt="A platform cell split by EBB&amp;Flow into an endothelial cell and a fibroblast" loading="lazy">
+          </div>
+        </figure>
+      </div>
+      <p class="figure-note">Below each clip, left: DAPI, with the platform cell dashed and its nucleus solid. Middle: transcripts colored by the predicted type of each split cell. Right: contamination, marker enrichment and contamination-to-marker ratio for the original cell and the two split cells.</p>
+    </div>
+  </section>
+
+  <!-- ============ RECOVERING MISSED CELLS ============ -->
+  <section class="section" id="missed">
+    <div class="prose">
+      <h2>Recovering cells segmentation missed</h2>
+      <p>A thin tissue section cuts through many nuclei or misses them entirely, so segmentation built on a 2D nuclear stain drops cells. EBB&amp;Flow is trained with some nuclei hidden, so it can form cells where no nucleus was detected. These de novo cells made up 15–76% of cells across the benchmark datasets.</p>
+    </div>
+
+    <div class="features">
+      <article class="feature feature-wide">
+        <div class="feature-text">
+          <h3>Hiding nuclei the model would have used</h3>
+          <p>Five nuclei from four cell types were removed from a patch the model never trained on. EBB&amp;Flow still formed a cell at each site, with boundaries close to the full run’s. Across 70,523 such experiments on 12 lung samples, each recovered cell resembled the cell it replaced more than the typical neighboring cell 94–98% of the time.</p>
+        </div>
+        <figure class="media-figure">
+          <div class="media-frame on-white scroll-x">
+            <img class="zoomable" src="media/denovo-ablation.webp" width="3114" height="1553" alt="Left: observed transcripts with five removed cells highlighted. Right: EBB&amp;Flow boundaries from the full and ablated runs nearly coincide" loading="lazy">
+          </div>
+        </figure>
+      </article>
+
+      <article class="feature">
+        <figure class="media-figure">
+          <div class="media-frame on-white">
+            <img class="zoomable" src="media/denovo-zstack.webp" width="1210" height="1330" alt="Composite DAPI images with no nucleus at the de novo cell centroid, beside individual z-planes where a nucleus is in focus there" loading="lazy">
+          </div>
+        </figure>
+        <div class="feature-text">
+          <h3>Nuclei hiding in the z-stack</h3>
+          <p>Segmentation runs on a composite DAPI image (left), where nothing marks the center of these de novo cells (+). In individual z-planes, a nucleus comes into focus at that spot, sometimes in a gap between segmented nuclei and sometimes overlapping one at a different depth.</p>
+        </div>
+      </article>
+
+      <article class="feature feature-wide">
+        <div class="feature-text">
+          <h3>Watching a de novo cell form</h3>
+          <p>In each clip, transcripts converge on a spot with no segmented nucleus, where EBB&amp;Flow forms a de novo cell. Stepping through the DAPI z-planes then shows a nucleus there that the composite image and 2D segmentation did not separate from its neighbor. Left: a second tumor/epithelial cell next to a segmented one. Right: the platform typed this cell as smooth muscle; EBB&amp;Flow assigns its nucleus to a CD4 T cell and gathers the smooth muscle transcripts into a de novo cell beside it.</p>
+        </div>
+        <div class="video-pair">
+          <figure class="media-figure">
+            <div class="media-frame square" data-spec="Clip exported by web_clips.ipynb">
+              <canvas class="clip" data-clip="media/denovo-zstack-tumor.clip" width="540" height="540" role="img" aria-label="Animation: transcripts converge into a de novo tumor/epithelial cell, then DAPI z-planes show its nucleus"></canvas>
+            </div>
+          </figure>
+          <figure class="media-figure">
+            <div class="media-frame square" data-spec="Clip exported by web_clips.ipynb">
+              <canvas class="clip" data-clip="media/denovo-zstack-smc.clip" width="540" height="540" role="img" aria-label="Animation: smooth muscle transcripts converge into a de novo cell, then DAPI z-planes show its nucleus"></canvas>
+            </div>
+          </figure>
+        </div>
+      </article>
+
+      <article class="feature">
+        <figure class="media-figure">
+          <div class="media-frame on-white">
+            <img class="zoomable" src="media/denovo-vessel.webp" width="1080" height="1130" alt="A lung blood vessel: H&amp;E, nucleus-anchored cell boundaries, boundaries with de novo cells added, and cell-type density by distance from the lumen" loading="lazy">
+          </div>
+        </figure>
+        <div class="feature-text">
+          <h3>Rebuilding a vessel wall</h3>
+          <p>In this vessel from an adenocarcinoma in situ sample, nucleus-anchored cells cover only part of the αSMA and vimentin signal in the wall. De novo cells fill in much of the rest and fall into the expected layers: endothelial cells nearest the lumen, then smooth muscle, then fibroblasts. Across 530 curated vessels in nine lung samples, EBB&amp;Flow’s wall cells followed this layering more consistently than the platform segmentation.</p>
+        </div>
+      </article>
+    </div>
+  </section>
+
+</main>
+
+<footer class="site-footer">
+  <p><a href="https://www.mskcc.org/research-areas/labs/wesley-tansey">Tansey Lab</a>, Memorial Sloan Kettering Cancer Center</p>
+  <p><a href="https://github.com/tansey-lab/ebbf">github.com/tansey-lab/ebbf</a></p>
+</footer>
+
+<dialog class="lightbox" aria-label="Enlarged figure">
+  <button class="lightbox-close" type="button">Close</button>
+  <img alt="">
+</dialog>
+
+<div class="sr-only" aria-live="polite" id="live-region"></div>
+
+<script src="assets/js/hero-flow.js" defer></script>
+<script src="assets/js/clip-player.js" defer></script>
+<script src="assets/js/main.js" defer></script>
+</body>
+</html>

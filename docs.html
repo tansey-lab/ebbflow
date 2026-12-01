@@ -1,0 +1,709 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Documentation · EBB&amp;Flow</title>
+  <meta name="description" content="Documentation for ebbf, the EBB&amp;Flow package: installation, input data, each command, the Nextflow pipeline, outputs and configuration.">
+
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="EBB&amp;Flow documentation">
+  <meta property="og:description" content="Installation, input data, commands, the Nextflow pipeline, outputs and configuration for ebbf.">
+  <!-- TODO: link previews need an absolute address, so make this
+       https://<site address>/media/social-card.png once the site is public -->
+  <meta property="og:image" content="media/social-card.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="EBB&amp;Flow wordmark beside transcripts, colored by cell type, flowing into their cells">
+  <meta name="twitter:card" content="summary_large_image">
+
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;800&family=JetBrains+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <a class="brand" href="index.html">EBB&amp;Flow</a>
+  <nav class="site-nav" aria-label="Pages">
+    <a href="index.html">Overview</a>
+    <a href="start.html">Get started</a>
+    <a href="docs.html" aria-current="page" aria-label="Documentation"><span class="nav-long">Documentation</span><span class="nav-short">Docs</span></a>
+    <a href="cite.html">Cite</a>
+  </nav>
+  <a class="header-github" href="https://github.com/tansey-lab/ebbf">GitHub</a>
+</header>
+
+<!-- Written against ebbf 1.0.0 (tansey-lab/ebbf @ 0d2fa37). When the package's
+     command-line options, config schema (src/ebbf/config.py) or outputs change,
+     update the matching section here. -->
+
+<div class="docs">
+
+  <details class="docs-toc" open>
+    <summary>Contents</summary>
+    <nav aria-label="Documentation">
+      <p class="docs-toc-group">Introduction</p>
+      <ul>
+        <li><a href="#overview">How it runs</a></li>
+        <li><a href="#install">Installation</a></li>
+      </ul>
+      <p class="docs-toc-group">User guide</p>
+      <ul>
+        <li><a href="#input-data">Input data</a></li>
+        <li><a href="#walkthrough">Run the steps</a></li>
+        <li><a href="#nextflow">Run the pipeline</a></li>
+        <li><a href="#outputs">Outputs</a></li>
+      </ul>
+      <p class="docs-toc-group">Reference</p>
+      <ul>
+        <li>
+          <a href="#cli">Commands</a>
+          <ul>
+            <li><a href="#cli-preprocess">ebbf-preprocess</a></li>
+            <li><a href="#cli-train">ebbf-train</a></li>
+            <li><a href="#cli-infer">ebbf-infer</a></li>
+            <li><a href="#cli-postprocess">ebbf-postprocess</a></li>
+            <li><a href="#cli-boundaries">ebbf-build-boundaries</a></li>
+            <li><a href="#cli-reporting">ebbf-reporting</a></li>
+          </ul>
+        </li>
+        <li><a href="#config">Configuration</a></li>
+        <li><a href="#pipeline-params">Pipeline parameters</a></li>
+        <li><a href="#troubleshooting">Troubleshooting</a></li>
+      </ul>
+    </nav>
+  </details>
+
+  <main id="main" class="docs-content">
+
+    <h1 class="docs-title">Documentation</h1>
+    <p class="docs-lede">EBB&amp;Flow assigns transcripts to cells in imaging-based spatial transcriptomics. This guide covers installing the <code>ebbf</code> package, preparing input data, running each step and reading the results.</p>
+    <p class="docs-version">For ebbf 1.0.0.</p>
+
+    <!-- ============ HOW IT RUNS ============ -->
+    <section id="overview">
+      <h2>How it runs</h2>
+      <p>EBB&amp;Flow runs in four steps. Each is a command installed with the package, and the <a href="#nextflow">Nextflow pipeline</a> chains them for many samples at once.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Step</th><th>Command</th><th>Reads</th><th>Writes</th></tr></thead>
+          <tbody>
+            <tr><td>1. Preprocess</td><td><a href="#cli-preprocess"><code>ebbf-preprocess</code></a></td><td>Platform output</td><td><code>stdata.npz</code>, <code>transcripts.parquet</code></td></tr>
+            <tr><td>2. Train</td><td><a href="#cli-train"><code>ebbf-train</code></a></td><td><code>stdata.npz</code>, a config</td><td><code>chkpoint.pt</code>, <code>config.yaml</code></td></tr>
+            <tr><td>3. Infer</td><td><a href="#cli-infer"><code>ebbf-infer</code></a></td><td>Weights, <code>stdata.npz</code>, platform output</td><td><code>part-NNNN.parquet</code></td></tr>
+            <tr><td>4. Post-process</td><td><a href="#cli-postprocess"><code>ebbf-postprocess</code></a></td><td>Inference shards</td><td><code>ef.parquet</code>, <code>ef.h5ad</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Two optional commands follow. <a href="#cli-boundaries"><code>ebbf-build-boundaries</code></a> outlines each cluster of transcripts, and <a href="#cli-reporting"><code>ebbf-reporting</code></a> compares the result with the platform segmentation.</p>
+      <p>By default a model is trained on each sample. Training takes its supervision from the transcripts inside the sample’s detected nuclei, so it needs no labels or reference. Weights trained on one sample can be applied to another sample with the same gene panel by skipping step 2.</p>
+    </section>
+
+    <!-- ============ INSTALL ============ -->
+    <section id="install">
+      <h2>Installation</h2>
+      <p>Install from GitHub with pip. The package needs Python 3.12 or later and brings its dependencies, including PyTorch.</p>
+      <div class="code-block">
+        <pre><code>pip install git+https://github.com/tansey-lab/ebbf.git</code></pre>
+      </div>
+      <p>This installs six commands: <code>ebbf-preprocess</code>, <code>ebbf-train</code>, <code>ebbf-infer</code>, <code>ebbf-postprocess</code>, <code>ebbf-build-boundaries</code> and <code>ebbf-reporting</code>.</p>
+
+      <h3 id="install-gpu">GPUs</h3>
+      <p>Training and inference require a GPU in practice. <code>ebbf-train</code> uses every visible CUDA device and switches to distributed data-parallel training when there is more than one. Limit it with <code>CUDA_VISIBLE_DEVICES</code>. <code>ebbf-infer</code> uses CUDA if it is available, then Apple MPS, then the CPU, unless <code>infer.device</code> in the <a href="#config-infer">config</a> names one.</p>
+
+      <h3 id="install-dev">From a clone</h3>
+      <p>For development, clone the repository and install with <a href="https://docs.astral.sh/uv/">uv</a>. The clone also holds the Nextflow pipeline and <code>configs/example.yaml</code>.</p>
+      <div class="code-block">
+        <pre><code>git clone https://github.com/tansey-lab/ebbf.git
+cd ebbf
+uv sync --group dev</code></pre>
+      </div>
+    </section>
+
+    <!-- ============ INPUT DATA ============ -->
+    <section id="input-data">
+      <h2>Input data</h2>
+      <p>Every command that reads platform data takes a directory through <code>--zarr_dir</code>. EBB&amp;Flow accepts two layouts and detects which one it has been given. Pass <code>--input_format xenium</code> or <code>--input_format spatialdata</code> to skip detection. Coordinates are in microns.</p>
+      <p>EBB&amp;Flow needs the platform’s nuclear segmentation. It learns from the transcripts that fall inside detected nuclei, and every nucleus becomes a cell in the output.</p>
+
+      <h3 id="input-xenium">Xenium Ranger output</h3>
+      <p>The output directory written by the Xenium instrument and Xenium Ranger. It is detected by the presence of <code>transcripts.parquet</code> and <code>nucleus_boundaries.parquet</code>.</p>
+      <div class="code-block tree">
+        <pre><code>xenium_output/
+├── transcripts.parquet          <span class="c"># transcripts</span>
+├── nucleus_boundaries.parquet   <span class="c"># nucleus polygons, required</span>
+├── cell_boundaries.parquet      <span class="c"># cell polygons, optional</span>
+└── ...</code></pre>
+      </div>
+      <p>The boundary files list polygon vertices, with columns <code>cell_id</code>, <code>vertex_x</code> and <code>vertex_y</code>.</p>
+
+      <h3 id="input-spatialdata">SpatialData zarr</h3>
+      <p>A <a href="https://spatialdata.scverse.org/">SpatialData</a> zarr directory, such as one written by <code>spatialdata-io</code>. It is detected by the presence of <code>points/transcripts</code> and <code>shapes/nucleus_boundaries</code>.</p>
+      <div class="code-block tree">
+        <pre><code>sample.zarr/
+├── points/
+│   └── transcripts/
+│       └── points.parquet       <span class="c"># transcripts</span>
+├── shapes/
+│   ├── nucleus_boundaries/      <span class="c"># required</span>
+│   │   └── shapes.parquet
+│   └── cell_boundaries/         <span class="c"># optional</span>
+│       └── shapes.parquet
+└── ...</code></pre>
+      </div>
+      <p>Each shapes file holds a <code>geometry</code> column of polygons, indexed by the cell IDs used in the transcripts’ <code>cell_id</code>.</p>
+
+      <h3 id="input-columns">Transcript columns</h3>
+      <p>Both layouts need the same transcript columns. Only the coordinate names differ.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Column</th><th>Type</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><code>transcript_id</code></td><td>integer</td><td>Unique ID for each transcript</td></tr>
+            <tr><td><code>x_location</code>, <code>y_location</code></td><td>float</td><td>Position in microns, in Xenium Ranger output</td></tr>
+            <tr><td><code>x</code>, <code>y</code></td><td>float</td><td>Position in microns, in SpatialData</td></tr>
+            <tr><td><code>feature_name</code></td><td>string</td><td>Gene or control probe</td></tr>
+            <tr><td><code>cell_id</code></td><td>string</td><td>Platform cell, or <code>UNASSIGNED</code></td></tr>
+            <tr><td><code>overlaps_nucleus</code></td><td>integer</td><td>1 if the transcript lies inside a platform nucleus</td></tr>
+            <tr><td><code>is_gene</code></td><td>boolean</td><td>True for gene transcripts. Control probes are ignored</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 id="input-other">Other platforms</h3>
+      <p>For CosMx, MERFISH and other imaging platforms, write a SpatialData zarr with the columns above. <code>cell_id</code> and <code>overlaps_nucleus</code> come from the platform’s own cell and nuclear segmentation.</p>
+
+      <h3 id="input-tissue">Tissue regions</h3>
+      <p><code>ebbf-preprocess</code> tiles the tissue with square boxes, 400 µm wide by default, that training samples from and inference covers. Boxes with very few nuclei are dropped. To find the tissue, it clusters nucleus centroids with DBSCAN and takes the union of each cluster’s convex hull. To supply your own outline instead, pass <code>--shapefile</code> with any polygon file geopandas can read, such as a shapefile, GeoJSON or GeoParquet.</p>
+    </section>
+
+    <!-- ============ WALKTHROUGH ============ -->
+    <section id="walkthrough">
+      <h2>Run the steps</h2>
+      <p>The commands below run EBB&amp;Flow on one sample, <code>sample.zarr</code>, keeping intermediate files in <code>work/</code>. <a href="#cli">Commands</a> lists every option.</p>
+
+      <h3 id="step-preprocess">1. Preprocess</h3>
+      <div class="code-block">
+        <pre><code>ebbf-preprocess \
+    --zarr_dir sample.zarr \
+    --output work/stdata.npz \
+    --transcripts_output work/transcripts.parquet</code></pre>
+      </div>
+      <p><code>stdata.npz</code> holds what training and inference need from the platform segmentation. That is each nucleus’s centroid, an ellipse fitted to its boundary and its gene counts, plus the gene panel and the tiling boxes. <code>transcripts.parquet</code> keeps each gene transcript’s ID, position and <code>overlaps_nucleus</code> under standard column names, for post-processing. A <code>plots/</code> folder beside <code>stdata.npz</code> gets the fitted ellipses, the tissue mask and a summary report.</p>
+      <div class="note"><p><code>--transcripts_output</code> defaults to <code>transcripts.parquet</code> in the current directory, not beside <code>--output</code>.</p></div>
+
+      <h3 id="step-train">2. Train</h3>
+      <p>Write a config. Only <code>experiment_name</code> is required, and <a href="#config">Configuration</a> lists the rest.</p>
+      <div class="code-block">
+        <pre><code><span class="c"># config.yaml</span>
+experiment_name: my_sample
+train:
+  wandb_enabled: false</code></pre>
+      </div>
+      <div class="code-block">
+        <pre><code>ebbf-train \
+    --config config.yaml \
+    --dataset work/stdata.npz \
+    --output_dir work/model</code></pre>
+      </div>
+      <p>Each step draws fresh synthetic patches from the sample’s nuclei. Each nucleus’s gene counts are resampled into transcripts scattered through its cell, some nuclei are hidden, some transcripts are pushed into neighbors and noise is added. The model learns a velocity that carries each transcript back to its cell and a head that flags noise transcripts. Training runs 350 epochs by default.</p>
+      <p>The output directory gets <code>chkpoint.pt</code>, saved every epoch, and <code>config.yaml</code>, the full configuration with defaults filled in. Pass <code>--resume_from work/model/chkpoint.pt</code> to continue from a checkpoint.</p>
+      <p>With <code>train.wandb_enabled</code> on, metrics go to Weights &amp; Biases. Without a <code>WANDB_API_KEY</code> in the environment the run is logged offline.</p>
+
+      <h3 id="step-infer">3. Infer</h3>
+      <div class="code-block">
+        <pre><code>ebbf-infer \
+    --config work/model/config.yaml \
+    --weights work/model/chkpoint.pt \
+    --dataset work/stdata.npz \
+    --zarr_dir sample.zarr \
+    --n_workers 1 \
+    --worker_id 0 \
+    --output_dir work/infer</code></pre>
+      </div>
+      <p>Pass the <code>config.yaml</code> that training wrote, since the model settings must match the weights. Inference cuts each box into overlapping 100 µm patches and carries every transcript along the learned flow from <em>t</em> = 0 to <em>t</em> = 1 with an adaptive ODE solver. It also records the noise head’s output at both ends. A transcript that falls in several patches keeps the copy from the patch whose center it lies closest to.</p>
+      <p>The boxes are split into <code>--n_workers</code> equal shards, and each run handles shard <code>--worker_id</code> and writes <code>part-NNNN.parquet</code>. To spread a large sample over several GPUs, start one run per worker ID with the same <code>--n_workers</code>. A run whose output file already exists exits without work unless you pass <code>--overwrite</code>.</p>
+
+      <h3 id="step-postprocess">4. Post-process</h3>
+      <div class="code-block">
+        <pre><code>ebbf-postprocess full work/infer/part-*.parquet \
+    --dataset work/stdata.npz \
+    --original_transcripts work/transcripts.parquet \
+    --output ef.parquet \
+    --anndata_output ef.h5ad \
+    --work_dir work/tmp</code></pre>
+      </div>
+      <p>Post-processing removes duplicate copies of each transcript and sets aside those the model calls noise. It clusters the final positions of the rest by single linkage at <code>--cluster_distance</code>, 1.5 µm by default, maps each cluster to its nearest nucleus and sorts the clusters into the <a href="#cell-categories">cell categories</a>. Temporary files go to <code>--work_dir</code>.</p>
+      <p>The <code>full</code> subcommand does all of this on one machine. The <code>prepare</code>, <code>map</code> and <code>merge</code> subcommands split it so the mapping can run in parallel, which is how the Nextflow pipeline runs it.</p>
+
+      <h3 id="step-extras">Boundaries and reports</h3>
+      <div class="code-block">
+        <pre><code>ebbf-build-boundaries \
+    --ef_tx ef.parquet \
+    --original_transcripts work/transcripts.parquet \
+    --output cell_boundaries_ebbf.parquet
+
+ebbf-reporting ef.h5ad \
+    --xenium_dir sample.zarr \
+    --ebbf_boundaries cell_boundaries_ebbf.parquet \
+    --stdata work/stdata.npz \
+    --output_dir reports</code></pre>
+      </div>
+      <p><code>ebbf-build-boundaries</code> draws a polygon around the original positions of each cluster’s transcripts and writes them as GeoParquet. <code>ebbf-reporting</code> writes HTML reports comparing EBB&amp;Flow with the platform segmentation, covering transcript-count distributions, per-cell changes, cell morphology and maps of de novo cells, along with PDF patches of both sets of boundaries.</p>
+    </section>
+
+    <!-- ============ NEXTFLOW ============ -->
+    <section id="nextflow">
+      <h2>Run the pipeline</h2>
+      <p>The Nextflow pipeline in the repository’s <code>nextflow/</code> folder runs every step for each sample in a samplesheet. It fans inference and post-processing out over parallel tasks, builds cell boundaries and writes the reports. It needs <a href="https://www.nextflow.io/">Nextflow</a> and one of Docker, Singularity, Apptainer, Podman or conda.</p>
+      <div class="code-block">
+        <pre><code>git clone https://github.com/tansey-lab/ebbf.git
+nextflow run ebbf/nextflow/main.nf \
+    --input samplesheet.csv \
+    --outdir results \
+    -profile docker</code></pre>
+      </div>
+
+      <p>This section covers the essentials. The pipeline’s <a href="https://github.com/tansey-lab/ebbf/blob/main/nextflow/docs/usage.md">usage guide</a> and <a href="https://github.com/tansey-lab/ebbf/blob/main/nextflow/docs/output.md">output guide</a> in the repository go further, including running on other SLURM clusters and changing post-processing options.</p>
+
+      <h3 id="nextflow-samplesheet">Samplesheet</h3>
+      <p>A CSV file with one row per sample.</p>
+      <div class="code-block">
+        <pre><code>sample,zarr_dir
+lung_1,/data/xenium/lung_1
+lung_2,/data/xenium/lung_2.zarr</code></pre>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Column</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><code>sample</code></td><td>Sample name, without spaces. Required</td></tr>
+            <tr><td><code>zarr_dir</code></td><td>Xenium Ranger output or SpatialData zarr directory. Required</td></tr>
+            <tr><td><code>model_weights</code></td><td>A <code>.pt</code> checkpoint. Training is skipped and these weights are used</td></tr>
+            <tr><td><code>preprocess_dir</code></td><td>A directory holding <code>stdata.npz</code> and <code>transcripts.parquet</code>. Preprocessing is skipped</td></tr>
+            <tr><td><code>inference_results</code></td><td>A directory of <code>part-*.parquet</code> shards, directly or under <code>&lt;sample&gt;/</code>. Training and inference are skipped</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>An empty optional column falls back to the pipeline parameter of the same name, so one run can mix samples at different stages.</p>
+
+      <h3 id="nextflow-profiles">Profiles</h3>
+      <p>Choose how software is provided with <code>-profile</code>, and combine profiles with commas, as in <code>-profile test,docker</code>.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Profile</th><th>Effect</th></tr></thead>
+          <tbody>
+            <tr><td><code>docker</code>, <code>singularity</code>, <code>apptainer</code>, <code>podman</code></td><td class="wrap">Run each step in the <code>jeffquinnmsk/ebbf</code> container image</td></tr>
+            <tr><td><code>conda</code>, <code>mamba</code></td><td>Build the environment from <code>environment.yml</code>, or reuse one given by <code>--conda_env_path</code></td></tr>
+            <tr><td><code>test</code></td><td>A one-epoch run on a handful of patches, to check the setup end to end</td></tr>
+            <tr><td><code>mskcc_iris</code></td><td>Submit to the MSKCC Iris SLURM cluster</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>On a cluster, training and inference tasks each request one GPU.</p>
+
+      <h3 id="nextflow-resume">Resuming</h3>
+      <p>Add <code>-resume</code> to reuse every task that already finished. Training checkpoints are also kept in <code>&lt;outdir&gt;/checkpoints/&lt;sample&gt;/</code>, so a training task that is interrupted or preempted continues from its last epoch when it is retried. To continue training from your own weights, pass <code>--model_weights</code> with <code>--resume_training true</code>.</p>
+
+      <h3 id="nextflow-results">Results</h3>
+      <div class="code-block tree">
+        <pre><code>results/
+├── &lt;sample&gt;/
+│   ├── preprocess/      <span class="c"># stdata.npz, transcripts.parquet, plots/</span>
+│   ├── train/           <span class="c"># model_output/ with chkpoint.pt and config.yaml</span>
+│   ├── ebbf/            <span class="c"># ebbf.parquet, ebbf.h5ad, cell_boundaries_ebbf.parquet</span>
+│   └── reporting/       <span class="c"># HTML reports and boundary PDFs</span>
+├── checkpoints/&lt;sample&gt;/
+└── pipeline_info/</code></pre>
+      </div>
+      <p>The pipeline names its outputs <code>ebbf.parquet</code> and <code>ebbf.h5ad</code>. They have the same contents as <code>ef.parquet</code> and <code>ef.h5ad</code> from <code>ebbf-postprocess</code>.</p>
+    </section>
+
+    <!-- ============ OUTPUTS ============ -->
+    <section id="outputs">
+      <h2>Outputs</h2>
+      <p>Post-processing writes a transcript table, <code>ef.parquet</code>, and a cell-by-gene matrix, <code>ef.h5ad</code>. Nothing is filtered out of either. Select cells by category after loading.</p>
+
+      <h3 id="cell-categories">Cell categories</h3>
+      <p>Each cluster of final positions is matched to its nearest nucleus centroid and then classified.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Category</th><th>Rule</th><th>Cell ID</th></tr></thead>
+          <tbody>
+            <tr><td><code>nucleus_anchored</code></td><td class="wrap">The cluster center lies inside the nucleus’s fitted ellipse, with Mahalanobis distance at most 1, and within <code>--cd_cutoff</code> of its centroid, 2 µm by default. All such clusters of one nucleus merge into one cell</td><td>The nucleus’s <code>cell_id</code></td></tr>
+            <tr><td><code>denovo</code></td><td class="wrap">Any other cluster with at least the de novo threshold of transcripts</td><td><code>denovo_&lt;cluster&gt;</code></td></tr>
+            <tr><td><code>fragment</code></td><td class="wrap">Any other cluster below the threshold</td><td><code>fragment_&lt;cluster&gt;</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>The de novo threshold is the larger of <code>--min_tx_count</code>, 50 by default, and the <code>--denovo_min_tx_pctile</code> percentile of transcripts per platform cell. The percentile defaults to 0, so the threshold is 50 transcripts unless you raise it.</p>
+      <p>Transcripts whose noise probability at <em>t</em> = 1 exceeds 0.5 join no cluster, and their <code>ef_cell_id</code> is <code>UNASSIGNED</code>.</p>
+
+      <h3 id="outputs-parquet"><code>ef.parquet</code></h3>
+      <p>One row per transcript.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Column</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><code>ef_cell_id</code></td><td>The cell the transcript is assigned to, or <code>UNASSIGNED</code></td></tr>
+            <tr><td><code>transcript_id</code></td><td>ID from the input</td></tr>
+            <tr><td><code>feature_name</code></td><td>Gene</td></tr>
+            <tr><td><code>x_initial</code>, <code>y_initial</code></td><td>Measured position</td></tr>
+            <tr><td><code>x</code>, <code>y</code></td><td>Position after following the flow</td></tr>
+            <tr><td><code>distance</code></td><td>Distance between the two positions</td></tr>
+            <tr><td><code>overlaps_nucleus</code></td><td>From the input</td></tr>
+            <tr><td><code>ef_cluster_id</code></td><td>Cluster of final positions. Empty for noise</td></tr>
+            <tr><td><code>cell_id</code></td><td class="wrap">Nucleus nearest the cluster center. This is not the platform’s assignment</td></tr>
+            <tr><td><code>centroid_distance</code></td><td>From the cluster center to that nucleus’s centroid</td></tr>
+            <tr><td><code>mahalanobis_distance</code></td><td>The same, measured against the nucleus’s ellipse</td></tr>
+            <tr><td><code>is_noise</code></td><td>Whether the transcript was called noise</td></tr>
+            <tr><td><code>tx_noise_prob_0</code>, <code>tx_noise_prob_1</code></td><td>Noise probability at <em>t</em> = 0 and <em>t</em> = 1</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Use <code>x_initial</code> and <code>y_initial</code> to place transcripts in the tissue. <code>x</code> and <code>y</code> are where the flow carried them.</p>
+
+      <h3 id="outputs-h5ad"><code>ef.h5ad</code></h3>
+      <p>One row per cell, with transcript counts in <code>X</code>. Every nucleus has a row, including any that received no transcripts.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Field</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><code>obs["cell_category"]</code></td><td><code>nucleus_anchored</code>, <code>denovo</code> or <code>fragment</code></td></tr>
+            <tr><td><code>obs["parent_cell_id"]</code></td><td>The nucleus, for nucleus-anchored cells</td></tr>
+            <tr><td><code>obs["x_centroid"]</code>, <code>obs["y_centroid"]</code></td><td class="wrap">Nucleus centroid for nucleus-anchored cells, otherwise the mean final position</td></tr>
+            <tr><td><code>obs["n_tx"]</code></td><td>Transcripts in the cell</td></tr>
+            <tr><td><code>obs["mean_displacement"]</code></td><td>Mean distance its transcripts moved</td></tr>
+            <tr><td><code>obs["n_clusters"]</code></td><td>Clusters merged into the cell</td></tr>
+            <tr><td><code>obs["ef_cluster_id"]</code></td><td class="wrap">The cell’s largest cluster. The nearest-nucleus and distance fields below describe it</td></tr>
+            <tr><td><code>obs["nearest_centroid_cell_id"]</code></td><td>Nearest nucleus, with its position in <code>nearest_centroid_x</code> and <code>nearest_centroid_y</code></td></tr>
+            <tr><td><code>obs["centroid_distance"]</code></td><td>As in <code>ef.parquet</code></td></tr>
+            <tr><td><code>obs["mahalanobis_distance"]</code></td><td>As in <code>ef.parquet</code></td></tr>
+            <tr><td><code>obsm["spatial"]</code></td><td>The cell centroid, as in <code>x_centroid</code> and <code>y_centroid</code></td></tr>
+            <tr><td><code>obsm["prediffusion_centroid"]</code></td><td>Mean measured position of the cell’s transcripts</td></tr>
+            <tr><td><code>uns</code></td><td class="wrap">The classification settings, <code>cd_cutoff</code>, <code>min_tx_count</code>, <code>denovo_tx_pctile</code> and the resulting <code>denovo_tx_threshold</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 id="outputs-load">Loading the results</h3>
+      <div class="code-block">
+        <pre><code>import anndata as ad
+import polars as pl
+
+adata = ad.read_h5ad("ef.h5ad")
+cells = adata[adata.obs["cell_category"] != "fragment"]   <span class="c"># nucleus-anchored and de novo</span>
+
+tx = pl.scan_parquet("ef.parquet")
+assigned = tx.filter(pl.col("ef_cell_id") != "UNASSIGNED")</code></pre>
+      </div>
+      <p><code>ef.parquet</code> has a row for every transcript in the sample, so read it lazily as above rather than loading it whole.</p>
+    </section>
+
+    <!-- ============ CLI REFERENCE ============ -->
+    <section id="cli">
+      <h2>Commands</h2>
+      <p>Every command prints its options with <code>--help</code>. Options without a default are required.</p>
+
+      <h3 id="cli-preprocess"><code>ebbf-preprocess</code></h3>
+      <p>Builds <code>stdata.npz</code> and the standardized transcript table from platform output.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Option</th><th>Default</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><code>--zarr_dir</code></td><td></td><td>Xenium Ranger output or SpatialData zarr directory</td></tr>
+            <tr><td><code>--output</code></td><td></td><td>Path for <code>stdata.npz</code>. Plots go to <code>plots/</code> beside it</td></tr>
+            <tr><td><code>--transcripts_output</code></td><td><code>transcripts.parquet</code></td><td>Path for the standardized transcript table</td></tr>
+            <tr><td><code>--input_format</code></td><td>detected</td><td><code>xenium</code> or <code>spatialdata</code></td></tr>
+            <tr><td><code>--box_width</code></td><td>400</td><td>Width of the tiling boxes, in microns</td></tr>
+            <tr><td><code>--shapefile</code></td><td></td><td>Tissue polygons to tile instead of the DBSCAN mask</td></tr>
+            <tr><td><code>--tissue_mask_dbscan_eps</code></td><td>50</td><td>DBSCAN radius for the tissue mask, in microns</td></tr>
+            <tr><td><code>--tissue_mask_dbscan_min_samples</code></td><td>10</td><td>DBSCAN minimum cluster size for the tissue mask</td></tr>
+            <tr><td><code>--ellipse_plot_n_grid</code></td><td>64</td><td>Points per ellipse in the diagnostic plot</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 id="cli-train"><code>ebbf-train</code></h3>
+      <p>Trains a model on one preprocessed sample.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Option</th><th>Default</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><code>--config</code></td><td></td><td>YAML <a href="#config">config</a></td></tr>
+            <tr><td><code>--dataset</code></td><td></td><td><code>stdata.npz</code> from preprocessing</td></tr>
+            <tr><td><code>--output_dir</code></td><td></td><td>Folder for <code>chkpoint.pt</code> and <code>config.yaml</code></td></tr>
+            <tr><td><code>--resume_from</code></td><td></td><td>Checkpoint to continue training from</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 id="cli-infer"><code>ebbf-infer</code></h3>
+      <p>Runs the flow on one shard of a sample’s boxes.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Option</th><th>Default</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><code>--config</code></td><td></td><td>The <code>config.yaml</code> written by training</td></tr>
+            <tr><td><code>--weights</code></td><td></td><td>Model checkpoint</td></tr>
+            <tr><td><code>--dataset</code></td><td></td><td><code>stdata.npz</code> from preprocessing</td></tr>
+            <tr><td><code>--zarr_dir</code></td><td></td><td>The platform directory given to preprocessing</td></tr>
+            <tr><td><code>--n_workers</code></td><td></td><td>Number of shards the boxes are split into</td></tr>
+            <tr><td><code>--worker_id</code></td><td></td><td>Shard this run handles, from 0</td></tr>
+            <tr><td><code>--output_dir</code></td><td><code>.</code></td><td>Folder for <code>part-NNNN.parquet</code></td></tr>
+            <tr><td><code>--overwrite</code></td><td>off</td><td>Replace an existing shard instead of exiting</td></tr>
+            <tr><td><code>--pad_boxes</code></td><td>0</td><td>Grow every box by this many microns on each side</td></tr>
+            <tr><td><code>--nuc_embedding_index</code></td><td>1</td><td class="wrap">For older checkpoints with one nucleus embedding per cell type, the row to use</td></tr>
+            <tr><td><code>--input_format</code></td><td>detected</td><td><code>xenium</code> or <code>spatialdata</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 id="cli-postprocess"><code>ebbf-postprocess</code></h3>
+      <p>Turns inference shards into cells. Takes a subcommand. Every subcommand accepts <code>--dataset</code>, <code>--output</code> and <code>--work_dir</code>.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Subcommand</th><th>Does</th></tr></thead>
+          <tbody>
+            <tr><td><code>full</code></td><td>Everything below, on one machine</td></tr>
+            <tr><td><code>prepare</code></td><td class="wrap">Deduplicates the shards, separates noise into <code>--noise_meta_output</code> and clusters the rest</td></tr>
+            <tr><td><code>map</code></td><td class="wrap">Maps one share of the clusters to nuclei. Takes <code>--input_step4</code>, <code>--n_workers</code> and <code>--worker_id</code></td></tr>
+            <tr><td><code>merge</code></td><td class="wrap">Combines the mapped shares, classifies cells and writes both outputs. Takes <code>--noise_meta</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Options for <code>full</code>, which <code>prepare</code> and <code>merge</code> share where they apply:</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Option</th><th>Default</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><code>input_files</code></td><td></td><td>Inference shards, as positional arguments</td></tr>
+            <tr><td><code>--dataset</code></td><td></td><td><code>stdata.npz</code> from preprocessing</td></tr>
+            <tr><td><code>--original_transcripts</code></td><td></td><td>The transcript table from preprocessing</td></tr>
+            <tr><td><code>--output</code></td><td><code>ef.parquet</code></td><td>Transcript table</td></tr>
+            <tr><td><code>--anndata_output</code></td><td><code>ef.h5ad</code></td><td>Cell-by-gene matrix</td></tr>
+            <tr><td><code>--work_dir</code></td><td><code>.</code></td><td>Folder for temporary files</td></tr>
+            <tr><td><code>--cluster_distance</code></td><td>1.5</td><td>Single-linkage distance for clustering, in microns</td></tr>
+            <tr><td><code>--cd_cutoff</code></td><td>2.0</td><td>Largest centroid distance for a nucleus-anchored cluster, in microns</td></tr>
+            <tr><td><code>--min_tx_count</code></td><td>50</td><td>Floor on the de novo threshold</td></tr>
+            <tr><td><code>--denovo_min_tx_pctile</code></td><td>0</td><td>Percentile of platform cell sizes used as the de novo threshold</td></tr>
+            <tr><td><code>--n_workers</code></td><td>all CPUs</td><td>Processes for clustering</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 id="cli-boundaries"><code>ebbf-build-boundaries</code></h3>
+      <p>Draws a polygon around each cluster’s transcripts at their measured positions.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Option</th><th>Default</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><code>--ef_tx</code></td><td></td><td><code>ef.parquet</code></td></tr>
+            <tr><td><code>--original_transcripts</code></td><td></td><td>The transcript table from preprocessing</td></tr>
+            <tr><td><code>--output</code></td><td><code>cell_boundaries_ebbf.parquet</code></td><td>GeoParquet of polygons</td></tr>
+            <tr><td><code>--chunk_size</code></td><td>10000</td><td>Clusters handled at a time</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 id="cli-reporting"><code>ebbf-reporting</code></h3>
+      <p>Compares EBB&amp;Flow with the platform segmentation.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Option</th><th>Default</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><code>anndata</code></td><td></td><td><code>ef.h5ad</code>, as a positional argument</td></tr>
+            <tr><td><code>--xenium_dir</code></td><td></td><td>The platform directory, in either layout</td></tr>
+            <tr><td><code>--output_dir</code></td><td><code>.</code></td><td>Folder for the reports</td></tr>
+            <tr><td><code>--ebbf_boundaries</code></td><td></td><td>Prebuilt <code>cell_boundaries_ebbf.parquet</code></td></tr>
+            <tr><td><code>--ef_tx</code>, <code>--original_transcripts</code></td><td></td><td>Build the boundaries here instead</td></tr>
+            <tr><td><code>--stdata</code></td><td></td><td><code>stdata.npz</code>, for the interactive ellipse and cluster view</td></tr>
+            <tr><td><code>--viz_patch_size</code></td><td>500</td><td>Size of each boundary PDF patch, in microns</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ============ CONFIG ============ -->
+    <section id="config">
+      <h2>Configuration</h2>
+      <p><code>ebbf-train</code> reads a YAML file with five sections. Only <code>experiment_name</code> is required, and values you leave out take the defaults below. <code>configs/example.yaml</code> in the repository is a complete example.</p>
+      <div class="code-block">
+        <pre><code>experiment_name: my_sample
+data:
+  patch_size: 100
+model:
+  img_resolution: 128
+optim:
+  lr: 1e-4
+train:
+  n_epochs: 350
+infer:
+  device: auto</code></pre>
+      </div>
+
+      <h3 id="config-data"><code>data</code></h3>
+      <p>Patches and the synthetic training data.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Key</th><th>Default</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><code>patch_size</code></td><td>100</td><td>Patch width, in microns</td></tr>
+            <tr><td><code>patch_padding</code></td><td>10</td><td>Padding around each patch, in microns</td></tr>
+            <tr><td><code>max_tx</code></td><td>32768</td><td>Most transcripts per patch. Larger patches are split into random subsets</td></tr>
+            <tr><td><code>dataset_size</code></td><td>1e5</td><td>Synthetic patches per epoch</td></tr>
+            <tr><td><code>min_nucs</code></td><td>5</td><td>Fewest nuclei in a training patch</td></tr>
+            <tr><td><code>min_tx_factor</code>, <code>max_tx_factor</code></td><td>0.75, 1.25</td><td>Range of the factor scaling each synthetic cell’s transcript count</td></tr>
+            <tr><td><code>oversample_tx_factor</code></td><td>1.5</td><td>Oversampling factor for synthetic transcripts</td></tr>
+            <tr><td><code>max_nuc_dropout_prob</code></td><td>0.2</td><td>Largest probability of hiding a nucleus</td></tr>
+            <tr><td><code>triangle_dirichlet_scale</code></td><td>25.0</td><td>Dirichlet scale used when perturbing cell shapes</td></tr>
+            <tr><td><code>max_cell_expansion_factor</code></td><td>1.5</td><td>Largest factor by which a synthetic cell grows</td></tr>
+            <tr><td><code>max_noise_prob</code></td><td>0.15</td><td>Largest probability of pushing a transcript off its position</td></tr>
+            <tr><td><code>max_noise_scale</code></td><td>3.0</td><td>Largest scale of that push</td></tr>
+            <tr><td><code>max_garbage_prob</code></td><td>0.2</td><td>Largest per-patch probability of replacing a transcript with a noise transcript</td></tr>
+            <tr><td><code>min_garbage_intercellular_ratio</code>, <code>max_garbage_intercellular_ratio</code></td><td>3.0, 10.0</td><td>Range of the ratio of noise placed between cells to noise placed uniformly</td></tr>
+            <tr><td><code>min_uniform_prob</code>, <code>max_uniform_prob</code></td><td>0.1, 0.8</td><td>Range of the weight on uniform gene choice for noise transcripts</td></tr>
+            <tr><td><code>raster_resolution</code></td><td>64</td><td>Grid used to find the space between cells</td></tr>
+            <tr><td><code>max_nucleus_swap_prob</code></td><td>0.0</td><td>Largest probability of moving a transcript’s origin to a nearby nucleus. Off by default</td></tr>
+            <tr><td><code>nucleus_swap_radius</code></td><td>15.0</td><td>Radius for those swaps, in microns</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 id="config-model"><code>model</code></h3>
+      <p>The network architecture. Inference must use the values the weights were trained with.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Key</th><th>Default</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><code>conditioned</code></td><td><code>nuc</code></td><td>Condition on nucleus positions and shapes</td></tr>
+            <tr><td><code>img_resolution</code></td><td>128</td><td>Side of the grid a patch is drawn on</td></tr>
+            <tr><td><code>in_channels</code></td><td>64</td><td>Channels into the UNet</td></tr>
+            <tr><td><code>model_channels</code></td><td>128</td><td>Base channel count</td></tr>
+            <tr><td><code>out_channels</code></td><td>192</td><td>Channels out of the UNet. Divisible by 3 when <code>pred_noise</code> is on</td></tr>
+            <tr><td><code>num_blocks</code></td><td>2</td><td>Residual blocks per resolution</td></tr>
+            <tr><td><code>attn_resolutions</code></td><td>[32, 16]</td><td>Resolutions with attention</td></tr>
+            <tr><td><code>channel_mult</code></td><td>[1, 2, 2, 4]</td><td>Channel multiplier at each resolution</td></tr>
+            <tr><td><code>channel_mult_emb</code></td><td>4</td><td>Channel multiplier for embeddings</td></tr>
+            <tr><td><code>channels_per_head</code></td><td>64</td><td>Channels per attention head</td></tr>
+            <tr><td><code>dropout</code></td><td>0.1</td><td>Dropout probability</td></tr>
+            <tr><td><code>nuc_channel_frac</code></td><td>0.05</td><td>Share of channels given to nucleus features</td></tr>
+            <tr><td><code>splat</code></td><td>true</td><td>Splat transcripts onto the grid</td></tr>
+            <tr><td><code>pred_noise</code></td><td>true</td><td>Add the head that predicts noise transcripts</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 id="config-optim"><code>optim</code></h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Key</th><th>Default</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><code>optimizer</code></td><td><code>AdamW</code></td><td>The only optimizer supported</td></tr>
+            <tr><td><code>lr</code></td><td>1e-4</td><td>Learning rate</td></tr>
+            <tr><td><code>beta1</code>, <code>beta2</code></td><td>0.9, 0.999</td><td>Adam betas</td></tr>
+            <tr><td><code>eps</code></td><td>1e-8</td><td>Adam epsilon</td></tr>
+            <tr><td><code>clip_grad</code></td><td>10.0</td><td>Gradient clipping threshold</td></tr>
+            <tr><td><code>use_scaler</code></td><td>false</td><td>Gradient scaling for mixed precision</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 id="config-train"><code>train</code></h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Key</th><th>Default</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><code>n_epochs</code></td><td>350</td><td>Training epochs</td></tr>
+            <tr><td><code>batch_size</code></td><td>64</td><td>Patches per batch</td></tr>
+            <tr><td><code>grad_accum_steps</code></td><td>2</td><td>Batches per optimizer step</td></tr>
+            <tr><td><code>time_skew</code></td><td>2.0</td><td>Training times are drawn from Beta(<code>time_skew</code>, 1)</td></tr>
+            <tr><td><code>noise_scale_factor</code></td><td>1.0</td><td>Weight of the noise loss relative to the velocity loss</td></tr>
+            <tr><td><code>use_ema</code></td><td>true</td><td>Keep an exponential moving average of the weights</td></tr>
+            <tr><td><code>ema_warmup_epochs</code></td><td>100</td><td>Epochs before the average starts tracking</td></tr>
+            <tr><td><code>save_freq</code></td><td>1</td><td>Save a checkpoint every this many epochs</td></tr>
+            <tr><td><code>num_workers</code></td><td>4</td><td>Data loader processes</td></tr>
+            <tr><td><code>wandb_enabled</code></td><td>true</td><td>Log metrics to Weights &amp; Biases</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 id="config-infer"><code>infer</code></h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Key</th><th>Default</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><code>device</code></td><td><code>auto</code></td><td><code>auto</code>, <code>cuda</code>, <code>mps</code> or <code>cpu</code></td></tr>
+            <tr><td><code>atol</code>, <code>rtol</code></td><td>1e-5, 1e-5</td><td>Absolute and relative tolerance of the ODE solver</td></tr>
+            <tr><td><code>batch_size</code></td><td>16</td><td>Not read at present. <code>ebbf-infer</code> uses <code>train.batch_size</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ============ PIPELINE PARAMETERS ============ -->
+    <section id="pipeline-params">
+      <h2>Pipeline parameters</h2>
+      <p>Pass these to <code>nextflow run</code> with two dashes, or collect them in a YAML file given with <code>-params-file</code>.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Parameter</th><th>Default</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><code>--input</code></td><td></td><td>The <a href="#nextflow-samplesheet">samplesheet</a></td></tr>
+            <tr><td><code>--outdir</code></td><td></td><td>Results folder</td></tr>
+            <tr><td><code>--tissue_boundaries</code></td><td></td><td>Tissue polygons, passed to preprocessing as <code>--shapefile</code></td></tr>
+            <tr><td><code>--model_weights</code></td><td></td><td>Checkpoint for every sample without its own</td></tr>
+            <tr><td><code>--resume_training</code></td><td>false</td><td>Continue training from <code>--model_weights</code> instead of skipping training</td></tr>
+            <tr><td><code>--preprocess_dir</code></td><td></td><td>Preprocessing outputs for every sample without its own</td></tr>
+            <tr><td><code>--inference_results</code></td><td></td><td>Inference shards for every sample without its own</td></tr>
+            <tr><td><code>--n_infer_workers</code></td><td>16</td><td>Inference tasks per sample</td></tr>
+            <tr><td><code>--n_postprocess_workers</code></td><td>4</td><td>Mapping tasks per sample</td></tr>
+            <tr><td><code>--cluster_distance</code></td><td>1.5</td><td>As in <code>ebbf-postprocess</code></td></tr>
+            <tr><td><code>--infer_device</code></td><td><code>auto</code></td><td>As <code>infer.device</code></td></tr>
+            <tr><td><code>--infer_atol</code>, <code>--infer_rtol</code></td><td>1e-5</td><td>As <code>infer.atol</code> and <code>infer.rtol</code></td></tr>
+            <tr><td><code>--reporting</code></td><td>true</td><td>Write the reports</td></tr>
+            <tr><td><code>--viz_patch_size</code></td><td>500</td><td>As in <code>ebbf-reporting</code></td></tr>
+            <tr><td><code>--wandb_enabled</code></td><td>false</td><td>Log training to Weights &amp; Biases, with <code>--wandb_api_key</code></td></tr>
+            <tr><td><code>--conda_env_path</code></td><td></td><td>Existing conda environment for the <code>conda</code> profile</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>The common model and training settings are also parameters, named after their <a href="#config">config</a> keys, as in <code>--n_epochs 350</code> or <code>--patch_size 100</code>. Lists are written as comma-separated strings, as in <code>--attn_resolutions '32,16'</code>. <code>--train_num_workers</code> sets <code>train.num_workers</code>. The pipeline’s <a href="https://github.com/tansey-lab/ebbf/blob/main/nextflow/docs/usage.md#training-and-inference">usage guide</a> lists them all with their defaults, which differ from the package’s in two places. Training uses no extra data loader processes, and Weights &amp; Biases is off.</p>
+    </section>
+
+    <!-- ============ TROUBLESHOOTING ============ -->
+    <section id="troubleshooting">
+      <h2>Troubleshooting</h2>
+
+      <h3 id="trouble-format">“Could not detect input format”</h3>
+      <p>The directory matches neither layout in <a href="#input-data">Input data</a>. Check that the transcript and nucleus files are where the layout expects them, or pass <code>--input_format</code>.</p>
+
+      <h3 id="trouble-memory">Out of GPU memory</h3>
+      <p>Lower <code>data.max_tx</code> or <code>train.batch_size</code>. <code>ebbf-infer</code> takes its batch size from <code>train.batch_size</code> in the config it is given, so lower it there for inference too.</p>
+
+      <h3 id="trouble-checkpoint">An older checkpoint loads with the wrong nucleus embedding</h3>
+      <p>Checkpoints from before the single nucleus embedding kept one embedding per cell type. Choose the row with <code>--nuc_embedding_index</code> when running <code>ebbf-infer</code>.</p>
+
+      <h3 id="trouble-lock">Nextflow cannot acquire a lock on the session</h3>
+      <p>Another Nextflow process still holds the session. Find it with <code>lsof .nextflow/cache/&lt;session-id&gt;/db/LOCK</code>, stop it and run again.</p>
+    </section>
+
+  </main>
+</div>
+
+<footer class="site-footer">
+  <p><a href="https://www.mskcc.org/research-areas/labs/wesley-tansey">Tansey Lab</a>, Memorial Sloan Kettering Cancer Center</p>
+  <p><a href="https://github.com/tansey-lab/ebbf">github.com/tansey-lab/ebbf</a></p>
+</footer>
+
+<div class="sr-only" aria-live="polite" id="live-region"></div>
+
+<script src="assets/js/main.js" defer></script>
+<script src="assets/js/docs.js" defer></script>
+</body>
+</html>
